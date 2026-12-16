@@ -2,13 +2,18 @@ apiVersion: 1
 
 datasources:
   - name: Prometheus
+    uid: prometheus
     type: prometheus
     access: proxy
     url: http://prometheus:9090
     isDefault: true
     editable: false
+    jsonData:
+      httpMethod: POST
+      timeInterval: 15s
 
   - name: Jaeger
+    uid: my_jaeger_uid
     type: jaeger
     access: proxy
     url: http://jaeger:16686

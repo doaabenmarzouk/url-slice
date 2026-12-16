@@ -22,14 +22,24 @@ def setup_logging():
 
 
 def setup_tracing():
-    """Traces OpenTelemetry : console + Jaeger si OTEL_EXPORTER_OTLP_ENDPOINT existe."""
-    provider = TracerProvider(resource=Resource.create({"service.name": "url-slice"}))
-    provider.add_span_processor(BatchSpanProcessor(ConsoleSpanExporter()))
-    endpoint = os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT")
-    if endpoint:
-        provider.add_span_processor(
-            BatchSpanProcessor(OTLPSpanExporter(endpoint=endpoint + "/v1/traces"))
-        )
+    """Traces OpenTelemetry.
+
+    - Jaeger (OTLP HTTP) si OTEL_EXPORTER_OTLP_ENDPOINT est défini
+      (l'exporter ajoute lui-même /v1/traces).
+    - Console seulement si OTEL_CONSOLE_TRACES=1 (pour ne pas polluer les logs JSON).
+    - Le nom du service vient de OTEL_SERVICE_NAME (défaut : url-slice).
+    """
+    resource = Resource.create(
+        {"service.name": os.getenv("OTEL_SERVICE_NAME", "url-slice")}
+    )
+    provider = TracerProvider(resource=resource)
+
+    if os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT"):
+        provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter()))
+
+    if os.getenv("OTEL_CONSOLE_TRACES") == "1":
+        provider.add_span_processor(BatchSpanProcessor(ConsoleSpanExporter()))
+
     trace.set_tracer_provider(provider)
 
 
