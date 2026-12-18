@@ -1,17 +1,38 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from loguru import logger
 
 from app import routes
 from app.observability import setup_observability
 
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    logger.info("Application started")
+    yield
+    logger.info("Application shutting down")
+
+
 app = FastAPI(
     title="URL Slice",
     description="A simple and lightweight URL shortening service built with FastAPI.",
     version="1.0.0",
+    lifespan=lifespan,
 )
 
 # Logs JSON + métriques /metrics + traces (avant les routes)
 setup_observability(app)
+
+
+# En-têtes de sécurité (corrige les warnings ZAP 10021, 90004, 10049)
+@app.middleware("http")
+async def security_headers(request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Cross-Origin-Resource-Policy"] = "same-origin"
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @app.get("/")
@@ -32,13 +53,3 @@ def readiness_check():
 
 # Include application routes (EN DERNIER)
 app.include_router(routes.router)
-
-
-@app.on_event("startup")
-def startup_event():
-    logger.info("Application started")
-
-
-@app.on_event("shutdown")
-def shutdown_event():
-    logger.info("Application shutting down")
