@@ -1,3 +1,4 @@
+
 name: URL Shortener - CI Pipeline
 
 on:
@@ -64,11 +65,9 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}
         run: pytest -v --tb=short
 
-      # Rapport JSON : preuve SAST pour le rendu (ne bloque jamais)
       - name: Generate Bandit report
         run: bandit -r app -f json -o bandit-report.json --exit-zero
 
-      # Gate : bloque si severite MEDIUM ou plus
       - name: Bandit security gate
         run: bandit -r app -ll -f txt
 
@@ -141,12 +140,8 @@ jobs:
           skip-setup-trivy: true
 
 
-<<<<<<< HEAD
-    
-=======
->>>>>>> origin/main
   # ==========================================
-  # JOB 3: DAST (OWASP ZAP baseline)
+  # JOB 3: DAST (OWASP ZAP)
   # ==========================================
   dast:
     name: DAST - OWASP ZAP
@@ -167,7 +162,6 @@ jobs:
             -e DATABASE_URL=sqlite:////tmp/urls.db \
             -e OTEL_SDK_DISABLED=true \
             ${{ env.IMAGE_NAME }}:dast
-<<<<<<< HEAD
 
           for i in $(seq 1 30); do
             if curl -sf http://localhost:8000/docs > /dev/null; then
@@ -181,7 +175,6 @@ jobs:
           docker logs api
           exit 1
 
-      # Run OWASP ZAP directly with Docker
       - name: ZAP baseline scan
         run: |
           mkdir -p zap-out
@@ -196,7 +189,6 @@ jobs:
               -J zap-report.json \
               -I
 
-      # Upload generated security reports
       - name: Upload ZAP report
         if: always()
         uses: actions/upload-artifact@v4
@@ -205,23 +197,6 @@ jobs:
           path: zap-out/
           if-no-files-found: warn
           retention-days: 30
-=======
-          for i in $(seq 1 30); do
-            if curl -sf http://localhost:8000/docs > /dev/null; then
-              echo "API is up"; exit 0
-            fi
-            sleep 2
-          done
-          echo "API did not start"; docker logs api; exit 1
-
-      - name: ZAP baseline scan
-        uses: zaproxy/action-baseline@v0.12.0
-        with:
-          target: http://localhost:8000
-          allow_issue_writing: false
-          fail_action: false
-          artifact_name: zap-dast-report
->>>>>>> origin/main
 
       - name: API logs on failure
         if: failure()
@@ -229,8 +204,4 @@ jobs:
 
       - name: Stop the API
         if: always()
-<<<<<<< HEAD
         run: docker rm -f api || true
-=======
-        run: docker rm -f api || true
->>>>>>> origin/main
