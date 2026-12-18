@@ -1,3 +1,4 @@
+
 name: CD - Publish image and deploy
 
 on:
@@ -11,22 +12,30 @@ on:
 permissions:
   contents: read
 
-# SHA du commit teste par la CI (et non le dernier commit de main)
+# SHA du commit testé par la CI
 env:
   TAG: ${{ github.event.workflow_run.head_sha || github.sha }}
 
-# Un seul deploiement a la fois, sans annuler celui en cours
+# Un seul déploiement à la fois
 concurrency:
   group: cd-deploy
   cancel-in-progress: false
 
 jobs:
+
+  # ==========================================
+  # JOB 1: BUILD AND PUSH DOCKER IMAGE
+  # ==========================================
   publish:
     name: Build and push to Docker Hub
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    if: >-
+      ${{
+        github.event_name == 'workflow_dispatch' ||
+        github.event.workflow_run.conclusion == 'success'
+      }}
 
     steps:
       - name: Checkout code
@@ -54,6 +63,9 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+  # ==========================================
+  # JOB 2: DEPLOY TO K3S
+  # ==========================================
   deploy:
     name: Deploy to k3s
     needs: publish
@@ -69,14 +81,26 @@ jobs:
         with:
           ref: ${{ env.TAG }}
 
+      # ----------------------------------------
+      # Prepare Docker image
+      # ----------------------------------------
       - name: Set image tag
         run: |
           grep -q IMAGE_PLACEHOLDER k8s/deployment.yml || {
-            echo "IMAGE_PLACEHOLDER introuvable dans k8s/deployment.yml"; exit 1;
+            echo "ERROR: IMAGE_PLACEHOLDER not found"
+            exit 1
           }
+
           sed -i "s|IMAGE_PLACEHOLDER|${{ secrets.DOCKERHUB_USERNAME }}/url-slice:${{ env.TAG }}|" k8s/deployment.yml
 
+          echo "Image to deploy:"
+          grep 'image:' k8s/deployment.yml
+
+      # ----------------------------------------
+      # Apply Kubernetes manifests
+      # ----------------------------------------
       - name: Deploy
+        id: deploy
         run: |
           kubectl apply -f k8s/namespace.yml
           kubectl apply -f k8s/configmap.yml
@@ -84,18 +108,75 @@ jobs:
           kubectl apply -f k8s/deployment.yml
           kubectl apply -f k8s/service.yml
 
+      # ----------------------------------------
+      # Verify deployment
+      # ----------------------------------------
       - name: Verify deployment
+        id: verify
         run: |
-          kubectl rollout status deployment/url-slice-deployment -n url-slice --timeout=300s
-          kubectl get pods,svc -n url-slice
+          echo "Waiting for deployment rollout..."
 
+          kubectl rollout status deployment/url-slice-deployment \
+            -n url-slice \
+            --timeout=300s
+
+          echo "Deployment successfully rolled out."
+
+          echo "Checking pods and services..."
+
+          kubectl get pods,svc -n url-slice -o wide
+
+          echo "Checking deployed image..."
+
+          kubectl get deployment url-slice-deployment \
+            -n url-slice \
+            -o jsonpath='{.spec.template.spec.containers[*].image}'
+
+          echo ""
+
+      # ----------------------------------------
+      # Debug if something fails
+      # ----------------------------------------
       - name: Debug on failure
         if: failure()
         run: |
-          kubectl get pods,pvc -n url-slice
-          kubectl describe pods -n url-slice -l app=url-slice | tail -40
-          kubectl logs -n url-slice -l app=url-slice --tail=50 || true
+          echo "========== PODS =========="
+          kubectl get pods -n url-slice -o wide
 
+          echo "========== REPLICASETS =========="
+          kubectl get rs -n url-slice
+
+          echo "========== DEPLOYMENT =========="
+          kubectl describe deployment url-slice-deployment -n url-slice
+
+          echo "========== PVC =========="
+          kubectl get pvc -n url-slice
+
+          echo "========== EVENTS =========="
+          kubectl get events -n url-slice --sort-by='.lastTimestamp'
+
+          echo "========== POD DETAILS =========="
+          kubectl describe pods -n url-slice -l app=url-slice
+
+          echo "========== POD LOGS =========="
+          kubectl logs -n url-slice -l app=url-slice \
+            --all-containers=true --tail=100 || true
+
+      # ----------------------------------------
+      # Rollback if verification fails
+      # ----------------------------------------
       - name: Rollback on failure
-        if: failure()
-        run: kubectl rollout undo deployment/url-slice-deployment -n url-slice || true
+        if: steps.deploy.outcome == 'success' && steps.verify.outcome == 'failure'
+        run: |
+          echo "Deployment verification failed."
+
+          echo "Rolling back to previous revision..."
+
+          kubectl rollout undo deployment/url-slice-deployment \
+            -n url-slice
+
+          kubectl rollout status deployment/url-slice-deployment \
+            -n url-slice \
+            --timeout=180s
+
+          echo "Rollback completed."
