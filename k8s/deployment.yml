@@ -1,3 +1,4 @@
+
 apiVersion: apps/v1
 kind: Deployment
 
@@ -8,10 +9,10 @@ metadata:
     app.kubernetes.io/name: url-slice
 
 spec:
-  replicas: 1                      # SQLite : un seul pod
+  replicas: 1
 
   strategy:
-    type: Recreate                 # évite 2 pods sur la même base pendant la mise à jour
+    type: Recreate
 
   selector:
     matchLabels:
@@ -24,7 +25,7 @@ spec:
 
     spec:
       securityContext:
-        fsGroup: 1000              # droits d'écriture sur /data
+        fsGroup: 1000
 
       containers:
         - name: url-slice-container
@@ -36,9 +37,9 @@ spec:
               containerPort: 8000
               protocol: TCP
 
-          env:
-            - name: DATABASE_URL
-              value: "sqlite:////data/urls.db"
+          envFrom:
+            - configMapRef:
+                name: url-slice-config
 
           volumeMounts:
             - name: data
