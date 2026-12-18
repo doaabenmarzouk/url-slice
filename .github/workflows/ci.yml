@@ -141,7 +141,10 @@ jobs:
           skip-setup-trivy: true
 
 
+<<<<<<< HEAD
     
+=======
+>>>>>>> origin/main
   # ==========================================
   # JOB 3: DAST (OWASP ZAP baseline)
   # ==========================================
@@ -164,6 +167,7 @@ jobs:
             -e DATABASE_URL=sqlite:////tmp/urls.db \
             -e OTEL_SDK_DISABLED=true \
             ${{ env.IMAGE_NAME }}:dast
+<<<<<<< HEAD
 
           for i in $(seq 1 30); do
             if curl -sf http://localhost:8000/docs > /dev/null; then
@@ -201,6 +205,23 @@ jobs:
           path: zap-out/
           if-no-files-found: warn
           retention-days: 30
+=======
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:8000/docs > /dev/null; then
+              echo "API is up"; exit 0
+            fi
+            sleep 2
+          done
+          echo "API did not start"; docker logs api; exit 1
+
+      - name: ZAP baseline scan
+        uses: zaproxy/action-baseline@v0.12.0
+        with:
+          target: http://localhost:8000
+          allow_issue_writing: false
+          fail_action: false
+          artifact_name: zap-dast-report
+>>>>>>> origin/main
 
       - name: API logs on failure
         if: failure()
@@ -208,4 +229,8 @@ jobs:
 
       - name: Stop the API
         if: always()
+<<<<<<< HEAD
         run: docker rm -f api || true
+=======
+        run: docker rm -f api || true
+>>>>>>> origin/main
