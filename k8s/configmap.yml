@@ -1,0 +1,10 @@
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: url-slice-config
+  namespace: url-slice
+data:
+  DATABASE_URL: "sqlite:////data/urls.db"
+  OTEL_EXPORTER_OTLP_ENDPOINT: "http://jaeger:4318"
+  OTEL_SERVICE_NAME: "url-slice"
