@@ -141,6 +141,7 @@ jobs:
           skip-setup-trivy: true
 
 
+    
   # ==========================================
   # JOB 3: DAST (OWASP ZAP baseline)
   # ==========================================
@@ -163,25 +164,35 @@ jobs:
             -e DATABASE_URL=sqlite:////tmp/urls.db \
             -e OTEL_SDK_DISABLED=true \
             ${{ env.IMAGE_NAME }}:dast
+
           for i in $(seq 1 30); do
             if curl -sf http://localhost:8000/docs > /dev/null; then
-              echo "API is up"; exit 0
+              echo "API is up"
+              exit 0
             fi
             sleep 2
           done
-          echo "API did not start"; docker logs api; exit 1
 
-      # ZAP est lance directement (l'action zaproxy/action-baseline utilise
-      # l'ancienne API d'artefacts de GitHub, qui est arretee)
+          echo "API did not start"
+          docker logs api
+          exit 1
+
+      # Run OWASP ZAP directly with Docker
       - name: ZAP baseline scan
         run: |
-          mkdir -p zap-out && chmod 777 zap-out
+          mkdir -p zap-out
+          chmod 777 zap-out
+
           docker run --rm --network host \
             -v "$(pwd)/zap-out:/zap/wrk:rw" \
             ghcr.io/zaproxy/zaproxy:stable \
-            zap-baseline.py -t http://localhost:8000 \
-              -r zap-report.html -J zap-report.json -I
+            zap-baseline.py \
+              -t http://localhost:8000 \
+              -r zap-report.html \
+              -J zap-report.json \
+              -I
 
+      # Upload generated security reports
       - name: Upload ZAP report
         if: always()
         uses: actions/upload-artifact@v4
